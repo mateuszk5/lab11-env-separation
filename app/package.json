@@ -1,0 +1,15 @@
+{
+  "name": "lab11-env-app",
+  "version": "1.0.0",
+  "description": "Environment-aware application with isolated DB and external API",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test:unit": "node --test tests/unit.test.js",
+    "test:integration": "node --test tests/integration.test.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "pg": "^8.13.1"
+  }
+}

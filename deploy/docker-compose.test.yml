@@ -1,0 +1,46 @@
+services:
+  db-test:
+    image: postgres:16-alpine
+    container_name: lab11-db-test
+    environment:
+      POSTGRES_DB: app_test
+      POSTGRES_USER: test_user
+      POSTGRES_PASSWORD: test_secret_pass
+    volumes:
+      - pgdata_test:/var/lib/postgresql/data
+    networks:
+      - net-test
+
+  external-payment-test:
+    build: ../external-service
+    container_name: lab11-external-payment-test
+    environment:
+      PORT: 6001
+      GATEWAY_MODE: SANDBOX
+      GATEWAY_NAME: test-sandbox-gateway
+    ports:
+      - "6001:6001"
+    networks:
+      - net-test
+
+  app-test:
+    build:
+      context: ..
+      dockerfile: app/Dockerfile
+    container_name: lab11-app-test
+    env_file:
+      - ../config/test.env
+    ports:
+      - "5001:5001"
+    depends_on:
+      - db-test
+      - external-payment-test
+    networks:
+      - net-test
+
+volumes:
+  pgdata_test:
+
+networks:
+  net-test:
+    driver: bridge

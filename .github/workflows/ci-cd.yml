@@ -1,0 +1,120 @@
+name: Lab 11 - Test & Production Environment Separation CI/CD
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  validate-and-test:
+    name: 1. Walidacja konfiguracji i testy automatyczne
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Walidacja plików konfiguracyjnych JSON
+        run: |
+          node -e "JSON.parse(require('fs').readFileSync('config/test.json','utf8')); console.log('test.json OK');"
+          node -e "JSON.parse(require('fs').readFileSync('config/production.json','utf8')); console.log('production.json OK');"
+
+      - name: Testy jednostkowe i integracyjne aplikacji
+        run: |
+          cd app
+          npm run test:unit
+          npm run test:integration
+
+  deploy-test:
+    name: 2. Automatyczne wdrożenie -> TEST
+    needs: validate-and-test
+    runs-on: ubuntu-latest
+    environment:
+      name: test
+      url: http://localhost:5001
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Uruchomienie odizolowanego środowiska TEST (Docker Compose)
+        run: |
+          docker compose -p lab11-test -f deploy/docker-compose.test.yml up -d --build
+          for i in $(seq 1 20); do
+            if curl -fsS http://localhost:5001/health; then break; fi
+            sleep 2
+          done
+
+      - name: Weryfikacja konfiguracji, bazy app_test i usługi SANDBOX
+        run: |
+          curl -fsS http://localhost:5001/api/config
+          echo ""
+          curl -fsS -X POST http://localhost:5001/api/orders \
+            -H "Content-Type: application/json" \
+            -d '{"item":"CI Test Order","amount":50.00}'
+          echo ""
+          curl -fsS http://localhost:5001/api/orders
+
+      - name: Zatrzymanie środowiska TEST
+        if: always()
+        run: docker compose -p lab11-test -f deploy/docker-compose.test.yml down -v
+
+  deploy-prod:
+    name: 3. Warunkowe wdrożenie po zatwierdzeniu -> PRODUCTION
+    needs: deploy-test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: http://localhost:5002
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Uruchomienie odizolowanego środowiska TEST i PRODUCTION oraz test separacji danych
+        run: |
+          docker compose -p lab11-test -f deploy/docker-compose.test.yml up -d --build
+          docker compose -p lab11-prod -f deploy/docker-compose.prod.yml up -d --build
+          for i in $(seq 1 25); do
+            if curl -fsS http://localhost:5001/health && curl -fsS http://localhost:5002/health; then break; fi
+            sleep 2
+          done
+          chmod +x scripts/verify_isolation.sh
+          ./scripts/verify_isolation.sh
+
+      - name: Weryfikacja konfiguracji PRODUCTION (baza app_prod i usługa LIVE)
+        run: |
+          curl -fsS http://localhost:5002/api/config
+          echo ""
+          curl -fsS -X POST http://localhost:5002/api/orders \
+            -H "Content-Type: application/json" \
+            -d '{"item":"Production Release Order","amount":299.00}'
+          echo ""
+          curl -fsS http://localhost:5002/api/orders
+
+      - name: Sprzątanie kontenerów
+        if: always()
+        run: |
+          docker compose -p lab11-test -f deploy/docker-compose.test.yml down -v
+          docker compose -p lab11-prod -f deploy/docker-compose.prod.yml down -v
+
+  notify:
+    name: 4. Powiadomienie ntfy.sh
+    needs: [validate-and-test, deploy-test, deploy-prod]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wysłanie statusu do ntfy.sh/lab10_devops
+        run: |
+          if [ "${{ needs.deploy-test.result }}" = "success" ] && [ "${{ needs.deploy-prod.result }}" = "success" ]; then
+            STATUS="SUCCESS"
+            TAGS="white_check_mark,lock"
+          else
+            STATUS="FAILURE"
+            TAGS="rotating_light,x"
+          fi
+          curl -fsS \
+            -H "Title: Lab11 Env Separation [$STATUS]" \
+            -H "Tags: $TAGS" \
+            -H "Click: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            -d "Test: ${{ needs.deploy-test.result }} | Prod: ${{ needs.deploy-prod.result }} | Run #${{ github.run_number }}" \
+            https://ntfy.sh/lab10_devops

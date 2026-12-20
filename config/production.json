@@ -1,0 +1,12 @@
+{
+  "env": "production",
+  "port": 5002,
+  "db": {
+    "host": "db-prod",
+    "port": 5432,
+    "database": "app_prod",
+    "user": "prod_user"
+  },
+  "externalApiUrl": "http://external-payment-prod:6002",
+  "debugLogs": false
+}

@@ -1,0 +1,12 @@
+{
+  "env": "test",
+  "port": 5001,
+  "db": {
+    "host": "db-test",
+    "port": 5432,
+    "database": "app_test",
+    "user": "test_user"
+  },
+  "externalApiUrl": "http://external-payment-test:6001",
+  "debugLogs": true
+}

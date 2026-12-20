@@ -1,0 +1,46 @@
+services:
+  db-prod:
+    image: postgres:16-alpine
+    container_name: lab11-db-prod
+    environment:
+      POSTGRES_DB: app_prod
+      POSTGRES_USER: prod_user
+      POSTGRES_PASSWORD: prod_ultra_secret_999
+    volumes:
+      - pgdata_prod:/var/lib/postgresql/data
+    networks:
+      - net-prod
+
+  external-payment-prod:
+    build: ../external-service
+    container_name: lab11-external-payment-prod
+    environment:
+      PORT: 6002
+      GATEWAY_MODE: LIVE
+      GATEWAY_NAME: prod-live-gateway
+    ports:
+      - "6002:6002"
+    networks:
+      - net-prod
+
+  app-prod:
+    build:
+      context: ..
+      dockerfile: app/Dockerfile
+    container_name: lab11-app-prod
+    env_file:
+      - ../config/production.env
+    ports:
+      - "5002:5002"
+    depends_on:
+      - db-prod
+      - external-payment-prod
+    networks:
+      - net-prod
+
+volumes:
+  pgdata_prod:
+
+networks:
+  net-prod:
+    driver: bridge
