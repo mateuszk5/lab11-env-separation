@@ -18,8 +18,6 @@ services:
       PORT: 6002
       GATEWAY_MODE: LIVE
       GATEWAY_NAME: prod-live-gateway
-    ports:
-      - "6002:6002"
     networks:
       - net-prod
 

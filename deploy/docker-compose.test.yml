@@ -18,8 +18,6 @@ services:
       PORT: 6001
       GATEWAY_MODE: SANDBOX
       GATEWAY_NAME: test-sandbox-gateway
-    ports:
-      - "6001:6001"
     networks:
       - net-test
 
